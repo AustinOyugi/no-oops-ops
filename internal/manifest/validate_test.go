@@ -213,3 +213,32 @@ func TestRejectsWholeFileConfigImports(t *testing.T) {
 		t.Fatalf("migration error: %v", err)
 	}
 }
+
+func TestValidateSubmoduleRefreshOverrides(t *testing.T) {
+	tests := []struct {
+		path, ref string
+		valid     bool
+	}{
+		{"vendor/email-templates", "develop", true},
+		{"vendor/email-templates", "main", true},
+		{"vendor/email-templates", "refs/heads/main", true},
+		{"../outside", "main", false},
+		{"vendor/../outside", "main", false},
+		{"/outside", "main", false},
+		{".", "main", false},
+		{"vendor/email-templates", "--upload-pack=bad", false},
+		{"vendor/email-templates", "main\nbad", false},
+		{"vendor/email-templates", "", false},
+	}
+	for _, test := range tests {
+		t.Run(test.path+"/"+test.ref, func(t *testing.T) {
+			m := Manifest{Name: "api", Image: Image{Repository: "api", Build: boolPtr(true)},
+				Source: Source{Context: ".", Dockerfile: "Dockerfile"},
+				Build: NoOpsBuild{Source: BuildSource{Git: &GitSource{URL: "https://example.test/api.git",
+					Environments: map[string]GitEnvironment{"dev": {Ref: "develop", Submodules: map[string]string{test.path: test.ref}}}}}}}
+			if err := m.Validate(); (err == nil) != test.valid {
+				t.Fatalf("Validate()=%v, valid=%v", err, test.valid)
+			}
+		})
+	}
+}

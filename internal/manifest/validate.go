@@ -3,6 +3,7 @@ package manifest
 import (
 	"fmt"
 	"net/url"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -205,6 +206,14 @@ func (b NoOpsBuild) Validate(imageBuild bool) error {
 	for environment, settings := range git.Environments {
 		if strings.TrimSpace(environment) == "" || strings.TrimSpace(settings.Ref) == "" {
 			return fmt.Errorf("x-noops.build.source.git.environments entries require an environment and ref")
+		}
+		for modulePath, ref := range settings.Submodules {
+			if !regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$`).MatchString(modulePath) || path.Clean(modulePath) != modulePath || modulePath == "." || modulePath == ".." || strings.HasPrefix(modulePath, "../") {
+				return fmt.Errorf("Git submodule path %q must be a relative checkout path without traversal", modulePath)
+			}
+			if ref == "" || strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \t\r\n\x00:") {
+				return fmt.Errorf("Git submodule %q requires a branch, tag or commit ref", modulePath)
+			}
 		}
 	}
 	return nil

@@ -167,6 +167,43 @@ x-noops:
     no-cache: true
 ```
 
+### Refresh selected submodules for each build
+
+Submodules normally use the commits recorded in the parent repository. An environment
+can explicitly refresh selected submodules to the latest branch/tag/ref before Docker
+receives the build context:
+
+```yaml
+x-noops:
+  build:
+    source:
+      git:
+        url: https://github.com/example/furushi-service.git
+        environments:
+          dev:
+            ref: develop
+            secret: github-readonly
+            submodules:
+              vendor/email-templates: develop
+          prod:
+            ref: main
+            secret: github-readonly
+            submodules:
+              vendor/email-templates: main
+```
+
+The path must be an existing Git submodule in the checked-out parent revision. The
+same read-only Git credential must access both repositories. Every release fetches
+the configured submodule ref; a missing branch or unknown submodule fails the build
+rather than silently using the old pin. Only the temporary build checkout changes;
+neither repository's tracked submodule pointer is committed or pushed.
+
+Resolved submodule refs and SHAs are saved in release metadata and included in the
+release-tag hash. A new template commit therefore produces a new image tag even
+when Furushi's parent commit is unchanged. Environments without `submodules` retain
+their existing pinned behavior. This setting requires a Noops CLI build containing
+submodule-refresh support.
+
 The release tag uses that resolved commit SHA together with a build-input hash. When `x-noops.env.build.file` is
 configured,
 ordinary values from `x-noops.env.file` are materialized into that ephemeral dotenv file before Docker builds;

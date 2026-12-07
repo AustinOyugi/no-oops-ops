@@ -48,3 +48,34 @@ func TestDeterministicTagUsesContextWhenGitIsUnavailable(t *testing.T) {
 		t.Errorf("tag %q is not conventional context format", tag)
 	}
 }
+
+func TestTemplateCommitChangesReleaseTagWithoutParentChange(t *testing.T) {
+	root := t.TempDir()
+	dockerfile := filepath.Join(root, "Dockerfile")
+	if err := os.WriteFile(dockerfile, []byte("FROM scratch\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m := manifest.Manifest{Name: "furushi", Image: manifest.Image{Repository: "furushi"}}
+	git := &GitMetadata{Commit: strings.Repeat("a", 40), Submodules: map[string]GitSubmoduleMetadata{
+		"vendor/email-templates": {Ref: "develop", Commit: strings.Repeat("b", 40)},
+	}}
+	first, err := deterministicTag(m, "dev", root, dockerfile, git)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := deterministicTag(m, "dev", root, dockerfile, git)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != same {
+		t.Fatal("same template commit must retain its release tag")
+	}
+	git.Submodules["vendor/email-templates"] = GitSubmoduleMetadata{Ref: "develop", Commit: strings.Repeat("c", 40)}
+	next, err := deterministicTag(m, "dev", root, dockerfile, git)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == next {
+		t.Fatal("new template commit must produce a new release tag")
+	}
+}

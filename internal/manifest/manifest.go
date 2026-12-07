@@ -135,8 +135,9 @@ type GitSource struct {
 }
 
 type GitEnvironment struct {
-	Ref    string `yaml:"ref"`
-	Secret string `yaml:"secret"`
+	Ref        string            `yaml:"ref"`
+	Secret     string            `yaml:"secret"`
+	Submodules map[string]string `yaml:"submodules,omitempty"`
 }
 
 type BuildResources struct {

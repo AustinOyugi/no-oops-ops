@@ -27,6 +27,14 @@ func deterministicTag(m manifest.Manifest, environment, contextDir, dockerfile s
 			return "", fmt.Errorf("git commit %q is too short for release tag", git.Commit)
 		}
 
+		if len(git.Submodules) > 0 {
+			modules, err := json.Marshal(git.Submodules)
+			if err != nil {
+				return "", fmt.Errorf("encode submodule build inputs: %w", err)
+			}
+			sum := sha256.Sum256(append([]byte(input+"\x00"), modules...))
+			input = hex.EncodeToString(sum[:])
+		}
 		return fmt.Sprintf("sha-%s-%s", git.Commit[:12], input[:10]), nil
 	}
 
