@@ -10,19 +10,21 @@ type Manifest struct {
 	// PreviousNames is inferred from retired stacks, never supplied by configuration.
 	PreviousNames []string `yaml:"-"`
 
-	Name                string            `yaml:"name"`
-	Source              Source            `yaml:"source"`
-	Image               Image             `yaml:"image"`
-	Service             Service           `yaml:"service"`
-	Healthcheck         Healthcheck       `yaml:"healthcheck"`
-	Rollout             Rollout           `yaml:"rollout"`
-	Expose              Expose            `yaml:"expose"`
-	IngressEnvironments map[string]Expose `yaml:"-"`
-	Env                 Env               `yaml:"env"`
-	Build               NoOpsBuild        `yaml:"build"`
-	DependsOn           []string          `yaml:"depends_on"`
-	Deploy              *bool             `yaml:"deploy"`
-	Volumes             []string          `yaml:"volumes"`
+	Name                 string                      `yaml:"name"`
+	Source               Source                      `yaml:"source"`
+	Image                Image                       `yaml:"image"`
+	Service              Service                     `yaml:"service"`
+	Healthcheck          Healthcheck                 `yaml:"healthcheck"`
+	Rollout              Rollout                     `yaml:"rollout"`
+	Expose               Expose                      `yaml:"expose"`
+	IngressEnvironments  map[string]Expose           `yaml:"-"`
+	Resources            *ResourceOverride           `yaml:"-"`
+	ResourceEnvironments map[string]ResourceOverride `yaml:"-"`
+	Env                  Env                         `yaml:"env"`
+	Build                NoOpsBuild                  `yaml:"build"`
+	DependsOn            []string                    `yaml:"depends_on"`
+	Deploy               *bool                       `yaml:"deploy"`
+	Volumes              []string                    `yaml:"volumes"`
 	// Compose is the selected, Compose-shaped document. It is deliberately a
 	// yaml.Node rather than a Go struct: Compose adds fields over time and No
 	// Oops must not discard fields it does not own.
@@ -100,13 +102,29 @@ type ComposeNoOps struct {
 	Build NoOpsBuild `yaml:"build"`
 	// Ingress is the Compose-preserving public-routing metadata. Expose remains
 	// accepted as a backwards-compatible alias for existing manifests.
-	Ingress   Expose   `yaml:"ingress"`
-	Expose    Expose   `yaml:"expose"`
-	Rollout   Rollout  `yaml:"rollout"`
-	DependsOn []string `yaml:"depends_on"`
-	Source    Source   `yaml:"source"`
-	Service   Service  `yaml:"service"`
-	Deploy    *bool    `yaml:"deploy"`
+	Ingress   Expose            `yaml:"ingress"`
+	Expose    Expose            `yaml:"expose"`
+	Rollout   Rollout           `yaml:"rollout"`
+	DependsOn []string          `yaml:"depends_on"`
+	Source    Source            `yaml:"source"`
+	Service   Service           `yaml:"service"`
+	Deploy    *bool             `yaml:"deploy"`
+	Resources ResourceOverrides `yaml:"resources"`
+}
+
+type ResourceOverrides struct {
+	Environments map[string]ResourceOverride `yaml:"environments"`
+}
+
+type ResourceOverride struct {
+	Limits       *ResourceValues `yaml:"limits,omitempty"`
+	Reservations *ResourceValues `yaml:"reservations,omitempty"`
+}
+
+type ResourceValues struct {
+	CPUs   string `yaml:"cpus,omitempty"`
+	Memory string `yaml:"memory,omitempty"`
+	Pids   *int   `yaml:"pids,omitempty"`
 }
 
 // ShouldDeploy reports whether lifecycle deployment commands should manage the
@@ -231,16 +249,19 @@ func (e Expose) BlueGreenEnabled() bool {
 	return e.BlueGreen == nil || *e.BlueGreen
 }
 
-// ForEnvironment selects the route settings for a deployment environment.
+// ForEnvironment selects environment-specific ingress and resource settings.
 // Flat ingress remains the backwards-compatible form and applies to whichever
-// environment is supplied to deploy. With ingress.environments, an unmapped
-// environment has no public route.
+// environment is supplied to deploy. With environment maps, an unmapped
+// environment receives no override.
 func (m Manifest) ForEnvironment(environment string) Manifest {
-	if len(m.IngressEnvironments) == 0 {
-		return m
+	selected := m
+	if len(m.IngressEnvironments) > 0 {
+		selected.Expose = m.IngressEnvironments[environment]
 	}
-	m.Expose = m.IngressEnvironments[environment]
-	return m
+	if resources, ok := m.ResourceEnvironments[environment]; ok {
+		selected.Resources = &resources
+	}
+	return selected
 }
 
 type Env struct {

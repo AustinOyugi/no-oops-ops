@@ -102,6 +102,33 @@ func TestLoadKeepsFlatIngressForAnyDeploymentEnvironment(t *testing.T) {
 	}
 }
 
+func TestLoadSelectsResourcesForDeploymentEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.yml")
+	data := []byte(`services:
+  api:
+    image: repo/api:1
+    x-noops:
+      resources:
+        environments:
+          dev:
+            limits: {memory: 512M}
+`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := m.ForEnvironment("dev")
+	if dev.Resources == nil || dev.Resources.Limits == nil || dev.Resources.Limits.Memory != "512M" {
+		t.Fatalf("unexpected dev resources: %#v", dev.Resources)
+	}
+	if prod := m.ForEnvironment("prod"); prod.Resources != nil {
+		t.Fatalf("unmapped environment should have no resource override: %#v", prod.Resources)
+	}
+}
+
 func TestLoadComposeShapedManifestRejectsMultipleServices(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.yml")
 	if err := os.WriteFile(path, []byte("services:\n  one: {image: repo:one}\n  two: {image: repo:two}\n"), 0o600); err != nil {

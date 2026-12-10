@@ -280,6 +280,7 @@ func composeManifest(compose ComposeFile) (Manifest, error) {
 			ingress = service.NoOps.Expose
 		}
 		ingressEnvironments := ingress.Environments
+		resourceEnvironments := service.NoOps.Resources.Environments
 		// Environment-specific routes are authoritative. A top-level enabled
 		// flag is accepted as a feature switch, but is not an incomplete flat
 		// route that needs a domain of its own.
@@ -293,7 +294,7 @@ func composeManifest(compose ComposeFile) (Manifest, error) {
 			normalizeIngress(&settings)
 			ingressEnvironments[environment] = settings
 		}
-		return Manifest{Name: name, Source: source, Image: image, Service: serviceConfig, Healthcheck: service.Healthcheck, Rollout: service.NoOps.Rollout, Expose: ingress, IngressEnvironments: ingressEnvironments, Env: service.NoOps.Env, Build: service.NoOps.Build, DependsOn: service.NoOps.DependsOn, Deploy: service.NoOps.Deploy, Volumes: service.Volumes}, nil
+		return Manifest{Name: name, Source: source, Image: image, Service: serviceConfig, Healthcheck: service.Healthcheck, Rollout: service.NoOps.Rollout, Expose: ingress, IngressEnvironments: ingressEnvironments, ResourceEnvironments: resourceEnvironments, Env: service.NoOps.Env, Build: service.NoOps.Build, DependsOn: service.NoOps.DependsOn, Deploy: service.NoOps.Deploy, Volumes: service.Volumes}, nil
 	}
 	panic("unreachable")
 }

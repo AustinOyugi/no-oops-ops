@@ -258,6 +258,9 @@ func renderComposeStack(m manifest.Manifest, image string, bindings []SecretBind
 	serviceKey.Value = serviceName
 	removeNoOpsMetadata(root)
 	setMapping(selected, "image", scalar(image))
+	if err := applyResourceOverride(selected, m.Resources); err != nil {
+		return nil, err
+	}
 	if err := setEnvironmentNetwork(root, selected, network); err != nil {
 		return nil, err
 	}
@@ -270,6 +273,48 @@ func renderComposeStack(m manifest.Manifest, image string, bindings []SecretBind
 	appendTopLevelSecrets(root, bindings)
 	normalizeTopLevelConfigPaths(root, filepath.Dir(m.Path))
 	return yaml.Marshal(&doc)
+}
+
+func applyResourceOverride(service *yaml.Node, override *manifest.ResourceOverride) error {
+	if override == nil {
+		return nil
+	}
+	raw, err := yaml.Marshal(override)
+	if err != nil {
+		return fmt.Errorf("encode resource override: %w", err)
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(raw, &document); err != nil {
+		return fmt.Errorf("decode resource override: %w", err)
+	}
+	overrideNode := documentRoot(&document)
+	deploy := mappingValue(service, "deploy")
+	if deploy == nil || deploy.Tag == "!!null" {
+		deploy = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setMapping(service, "deploy", deploy)
+	}
+	resources := mappingValue(deploy, "resources")
+	if resources == nil || resources.Tag == "!!null" {
+		resources = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setMapping(deploy, "resources", resources)
+	}
+	if resources.Kind != yaml.MappingNode || overrideNode.Kind != yaml.MappingNode {
+		return fmt.Errorf("x-noops.resources override must be a mapping")
+	}
+	mergeMapping(resources, overrideNode)
+	return nil
+}
+
+func mergeMapping(destination, source *yaml.Node) {
+	for i := 0; i+1 < len(source.Content); i += 2 {
+		key, value := source.Content[i], source.Content[i+1]
+		existing := mappingValue(destination, key.Value)
+		if existing != nil && existing.Kind == yaml.MappingNode && value.Kind == yaml.MappingNode {
+			mergeMapping(existing, value)
+			continue
+		}
+		setMapping(destination, key.Value, value)
+	}
 }
 
 func setEnvironmentNetwork(root, service *yaml.Node, network string) error {

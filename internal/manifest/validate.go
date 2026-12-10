@@ -131,10 +131,48 @@ func (m Manifest) Validate() error {
 			return err
 		}
 	}
+	for environment, resources := range m.ResourceEnvironments {
+		if strings.TrimSpace(environment) == "" {
+			return fmt.Errorf("resources.environments contains an empty environment")
+		}
+		if err := validateResourceOverride(resources, "resources.environments."+environment); err != nil {
+			return err
+		}
+	}
 	if err := m.validateComposeCompatibility(); err != nil {
 		return err
 	}
 
+	return nil
+}
+
+func validateResourceOverride(resources ResourceOverride, field string) error {
+	if resources.Limits == nil && resources.Reservations == nil {
+		return fmt.Errorf("x-noops.%s must define limits or reservations", field)
+	}
+	for name, values := range map[string]*ResourceValues{
+		"limits":       resources.Limits,
+		"reservations": resources.Reservations,
+	} {
+		if values == nil {
+			continue
+		}
+		if values.CPUs != "" {
+			cpus, err := strconv.ParseFloat(values.CPUs, 64)
+			if err != nil || cpus <= 0 {
+				return fmt.Errorf("x-noops.%s.%s.cpus must be a positive number", field, name)
+			}
+		}
+		if values.Memory != "" && !regexp.MustCompile(`^[1-9][0-9]*[kKmMgGtT]i?[bB]?$`).MatchString(values.Memory) {
+			return fmt.Errorf("x-noops.%s.%s.memory must be a positive byte value such as 512M", field, name)
+		}
+		if values.Pids != nil && *values.Pids <= 0 {
+			return fmt.Errorf("x-noops.%s.%s.pids must be positive", field, name)
+		}
+		if values.CPUs == "" && values.Memory == "" && values.Pids == nil {
+			return fmt.Errorf("x-noops.%s.%s must define a resource value", field, name)
+		}
+	}
 	return nil
 }
 

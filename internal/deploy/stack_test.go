@@ -83,6 +83,42 @@ secrets: {existing-secret: {external: true}}
 	}
 }
 
+func TestRenderComposeStackAppliesEnvironmentResourceOverride(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.yml")
+	data := []byte(`services:
+  api:
+    image: example/api:latest
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1G}
+        reservations: {memory: 256M}
+    x-noops:
+      resources:
+        environments:
+          dev:
+            limits: {memory: 512M}
+`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = m.ForEnvironment("dev")
+	rendered, err := renderComposeStack(m, "registry/api:dev", nil, WrapperConfig{}, "noops-dev", "dev-api", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := string(rendered)
+	if !strings.Contains(output, "memory: 512M") || !strings.Contains(output, "cpus: \"1\"") || !strings.Contains(output, "memory: 256M") {
+		t.Fatalf("resource override did not merge with Compose resources:\n%s", output)
+	}
+	if strings.Contains(output, "x-noops") {
+		t.Fatalf("generated stack must not contain x-noops:\n%s", output)
+	}
+}
+
 func TestEnvironmentNetworkMergesComposeNetworks(t *testing.T) {
 	for _, tc := range []struct {
 		name, attachments, definitions string

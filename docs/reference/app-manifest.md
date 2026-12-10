@@ -103,6 +103,27 @@ x-noops:
 The established flat `x-noops.ingress` form remains supported and applies to
 the environment passed to `noops deploy`.
 
+### Environment-specific resources
+
+Use `x-noops.resources.environments` to apply runtime CPU or memory settings to
+only the selected deployment environment. The override is merged into the
+standard Compose `deploy.resources` section; environments without an entry are
+unchanged.
+
+```yaml
+x-noops:
+  resources:
+    environments:
+      dev:
+        limits:
+          memory: 512M
+          cpus: "1"
+```
+
+Supported values are `limits` and `reservations`, each with `memory`, `cpus`,
+or `pids`. Existing standard Compose resource values remain in effect when an
+override specifies only one value.
+
 ## Supported fields
 
 | Field                                           | Required        | Default | Meaning                                                                                                                                                          |
@@ -126,6 +147,7 @@ context from ordinary environment values. |
 mode. |
 | `services.<name>.x-noops.ingress.*`             | No | disabled | Managed nginx route, TLS, and blue/green settings;
 `environments.<environment>` selects a route for that deployment environment. |
+| `services.<name>.x-noops.resources.environments.<environment>` | No | — | Runtime Compose resource values merged into `deploy.resources` only for the selected environment. |
 | `services.<name>.x-noops.rollout.*`             | No | See below | No Oops convergence monitoring settings. It does
 not replace existing `deploy.update_config`, `rollback_config`, or restart policy. |
 | `services.<name>.x-noops.depends_on`            | No | `[]`      | Release and deployment ordering for `--all`; not a
